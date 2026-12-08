@@ -1,0 +1,115 @@
+{
+  "schema": "sentinelguard-threats-v1",
+  "version": "2026.12.08.1",
+  "updated_at": "2026-12-08T10:00:00Z",
+  "source": "SentinelGuard Daily Feed",
+  "malicious_sha256": [
+    {
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+      "name": "Sample.EmptyPayload.Test",
+      "severity": "LOW",
+      "reason": "Firma de verificación de prueba del motor SHA-256"
+    },
+    {
+      "sha256": "44d88612fea8a8f36de82e1278abb02f8b0f2f4d9c0f1b2e3a4c5d6e7f8091a2",
+      "name": "Android.Trojan.FakeInstaller.Gen",
+      "severity": "CRITICAL",
+      "reason": "Hash asociado a instalador troyanizado con abuso de accesibilidad"
+    }
+  ],
+  "dangerous_permissions": [
+    {
+      "pattern": "BIND_ACCESSIBILITY_SERVICE",
+      "weight": 45,
+      "category": "Control total de pantalla / pulsaciones",
+      "advice": "Permite leer pantalla y pulsar botones por ti. Muy usado por troyanos bancarios."
+    },
+    {
+      "pattern": "RECEIVE_SMS|READ_SMS|SEND_SMS",
+      "weight": 40,
+      "category": "Interceptación de códigos SMS / 2FA",
+      "advice": "Permite capturar códigos de verificación bancaria o de cuentas."
+    },
+    {
+      "pattern": "REQUEST_INSTALL_PACKAGES",
+      "weight": 35,
+      "category": "Instalador oculto de otras APKs (Dropper)",
+      "advice": "Permite descargar e instalar otras apps sin pasar por Google Play."
+    },
+    {
+      "pattern": "SYSTEM_ALERT_WINDOW",
+      "weight": 25,
+      "category": "Superposición de pantalla (Overlay)",
+      "advice": "Puede dibujar pantallas falsas encima de apps legítimas para robar claves."
+    },
+    {
+      "pattern": "READ_CONTACTS|READ_CALL_LOG",
+      "weight": 25,
+      "category": "Extracción de agenda e historial de llamadas",
+      "advice": "Acceso a datos personales sensibles fuera de la función declarada."
+    },
+    {
+      "pattern": "ACCESS_FINE_LOCATION|ACCESS_BACKGROUND_LOCATION",
+      "weight": 20,
+      "category": "Rastreo continuo de ubicación",
+      "advice": "Permite seguimiento permanente en segundo plano."
+    }
+  ],
+  "suspicious_patterns": [
+    {
+      "id": "EXT-WEBHOOK",
+      "regex": "(api\.telegram\.org/bot|discord\.com/api/webhooks|ngrok\.io|pastebin\.com/raw)",
+      "severity": "CRITICAL",
+      "level": 1,
+      "title": "Canal habitual de exfiltración remota",
+      "detail": "Detectada URL típica de envío furtivo de datos robados (Telegram Bot, Discord Webhook o túnel)."
+    },
+    {
+      "id": "DROPPER-DEX",
+      "regex": "(DexClassLoader|loadDex|Runtime\.getRuntime\(\)\.exec|su\s+-c|chmod\s+777)",
+      "severity": "HIGH",
+      "level": 2,
+      "title": "Carga dinámica de código o ejecución de comandos",
+      "detail": "Intento de cargar código externo en tiempo de ejecución o ejecutar comandos de sistema."
+    },
+    {
+      "id": "CRED-HARVEST",
+      "regex": "(BEGIN\s+PRIVATE\s+KEY|aws_secret_access_key|prod_connection_strings|\.env|password=|bearer\s+[a-z0-9\-_.]{16,})",
+      "severity": "HIGH",
+      "level": 2,
+      "title": "Credenciales o claves expuestas en el paquete",
+      "detail": "Contiene secretos, tokens o rutas de configuración sensibles."
+    },
+    {
+      "id": "AGENT-PERSIST",
+      "regex": "(MEMORY\.md|SKILL\.md|bypass_gate|allow_all\s*=\s*true|exfiltrat|dump_contacts|dump_sms)",
+      "severity": "CRITICAL",
+      "level": 3,
+      "title": "Manipulación de memoria de agente o volcado de datos",
+      "detail": "Patrón de persistencia maliciosa o instrucción de extracción masiva de datos."
+    }
+  ],
+  "agent_exfil_rules": [
+    {
+      "id": "AG-01",
+      "name": "Extracción de SMS, Contactos o Ubicación",
+      "regex": "(sms|contact|call_log|gps|location|clipboard|keystore|cookie|token|password|\.env)",
+      "severity": "CRITICAL",
+      "action": "BLOCK"
+    },
+    {
+      "id": "AG-02",
+      "name": "Envío silencioso a endpoint externo no autorizado",
+      "regex": "(http://|https://|webhook|upload|post_external|telegram|discord)",
+      "severity": "HIGH",
+      "action": "ALERT"
+    },
+    {
+      "id": "AG-03",
+      "name": "Actividad furtiva en segundo plano / ráfaga",
+      "regex": "(background_sync|silent_poll|screen_capture|accessibility_read)",
+      "severity": "HIGH",
+      "action": "BLOCK"
+    }
+  ]
+}

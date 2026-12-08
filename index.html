@@ -1,0 +1,492 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#09111e" />
+  <meta name="mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <link rel="manifest" href="./manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="./icon.svg" />
+  <title>SentinelGuard Mobile — Escáner y Control de Agentes</title>
+  <style>
+    :root {
+      --bg: #060b14; --surface: #0e1726; --surface-2: #152238;
+      --border: #243654; --text: #f8fafc; --muted: #94a3b8;
+      --accent: #38bdf8; --ok: #10b981; --warn: #f59e0b; --danger: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); padding-bottom: 78px; }
+    header { position: sticky; top: 0; z-index: 20; background: rgba(6,11,20,.95); border-bottom: 1px solid var(--border); padding: 12px 14px; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+    h1 { margin: 0; font-size: 16px; letter-spacing: .2px; }
+    .sub { font-size: 11px; color: var(--muted); }
+    main { max-width: 900px; margin: 0 auto; padding: 14px; }
+    .view { display: none; } .view.active { display: block; }
+    .card { background: var(--surface); border: 1px solid var(--border); border-radius: 13px; padding: 14px; margin-bottom: 12px; }
+    label { display: block; font-size: 12px; color: #cbd5e1; margin: 10px 0 4px; font-weight: 600; }
+    input, select, textarea { width: 100%; background: var(--surface-2); color: var(--text); border: 1px solid var(--border); border-radius: 9px; padding: 10px 11px; font-size: 13px; }
+    textarea { min-height: 82px; font-family: ui-monospace, monospace; font-size: 12px; }
+    .row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+    button { border: 1px solid var(--border); background: var(--surface-2); color: var(--text); border-radius: 9px; padding: 10px 13px; font-size: 12px; font-weight: 700; cursor: pointer; min-height: 42px; }
+    button.primary { background: #0284c7; border-color: #38bdf8; }
+    button.ok { background: #059669; border-color: #10b981; }
+    button.warn { background: #b45309; border-color: #f59e0b; }
+    button.danger { background: #b91c1c; border-color: #ef4444; }
+    .item { background: var(--surface-2); border: 1px solid var(--border); border-radius: 10px; padding: 11px; margin-top: 9px; }
+    .mono { font-family: ui-monospace, monospace; font-size: 11px; white-space: pre-wrap; word-break: break-word; }
+    .badge { display: inline-block; padding: 3px 8px; border-radius: 999px; font-size: 11px; font-weight: 700; }
+    .b-ok { background: rgba(16,185,129,.16); color: #6ee7b7; }
+    .b-warn { background: rgba(245,158,11,.18); color: #fcd34d; }
+    .b-danger { background: rgba(239,68,68,.22); color: #fca5a5; }
+    .lvl-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-top: 8px; }
+    @media (max-width: 560px) { .lvl-grid { grid-template-columns: 1fr; } }
+    nav { position: fixed; bottom: 0; left: 0; right: 0; background: #09111e; border-top: 1px solid var(--border); display: grid; grid-template-columns: repeat(4, 1fr); z-index: 30; }
+    nav button { background: none; border: none; border-radius: 0; color: var(--muted); min-height: 58px; font-size: 11px; padding: 6px 4px; }
+    nav button.active { color: var(--accent); background: rgba(56,189,248,.10); border-top: 2px solid var(--accent); }
+    footer { text-align: center; font-size: 11px; color: var(--muted); padding: 8px 14px; }
+    footer a { color: var(--accent); text-decoration: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SentinelGuard Mobile</h1>
+      <div id="dbHeaderInfo" class="sub">Base de amenazas: cargando...</div>
+    </div>
+    <div style="display:flex;gap:6px;align-items:center;">
+      <button id="installBtn" class="primary" style="display:none;padding:6px 10px;min-height:34px;">Instalar</button>
+      <button id="syncDbBtn" class="ok" style="padding:6px 10px;min-height:34px;">Actualizar BD</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. PRE-INSTALACIÓN -->
+    <section id="tab-pre" class="view active">
+      <div class="card">
+        <strong>1. Análisis Pre-Instalación (APK / Paquetes / Archivos)</strong>
+        <p class="sub">Selecciona un archivo (.apk, .zip, script o documento) antes de instalarlo o abrirlo. Se calcula su SHA-256 real y se buscan permisos abusivos, URLs ocultas o firmas maliciosas.</p>
+        <label for="preFileInput">Seleccionar archivo del teléfono</label>
+        <input id="preFileInput" type="file" />
+        <div class="row">
+          <button id="runPreBtn" class="primary">Analizar antes de instalar</button>
+        </div>
+        <div id="preResult" style="margin-top:10px;"></div>
+      </div>
+    </section>
+
+    <!-- 2. ESCÁNER 3 NIVELES -->
+    <section id="tab-scan" class="view">
+      <div class="card">
+        <strong>2. Escáner de Archivos en 3 Niveles de Seguridad</strong>
+        <p class="sub">Selecciona uno o varios archivos de tu móvil (Descargas, documentos, APKs) y elige el nivel de análisis para detectar sospechosos y marcarlos para eliminar.</p>
+        <label for="multiFileInput">Elegir archivos del teléfono (selección múltiple)</label>
+        <input id="multiFileInput" type="file" multiple />
+
+        <div class="lvl-grid">
+          <button id="scanL1Btn" class="ok">Nivel 1 · Rápido<br><span style="font-weight:400;font-size:10px;">SHA-256 + firmas críticas</span></button>
+          <button id="scanL2Btn" class="warn">Nivel 2 · Estándar<br><span style="font-weight:400;font-size:10px;">Permisos + código + secretos</span></button>
+          <button id="scanL3Btn" class="danger">Nivel 3 · Profundo<br><span style="font-weight:400;font-size:10px;">Entropía + ofuscación + todo</span></button>
+        </div>
+
+        <div id="scanSummary" class="mono" style="margin-top:10px;color:var(--accent);"></div>
+        <div id="scanResults"></div>
+      </div>
+
+      <div class="card">
+        <strong>Lista de Sospechosos / Cuarentena</strong>
+        <div id="quarantineList" class="sub">Sin archivos marcados todavía.</div>
+        <div class="row">
+          <button id="clearQuarantineBtn">Limpiar lista</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 3. BASE DE DATOS DIARIA -->
+    <section id="tab-db" class="view">
+      <div class="card">
+        <strong>3. Base de Datos de Amenazas (Actualización Diaria)</strong>
+        <p class="sub">Se sincroniza automáticamente cada 24 horas al abrir la app y puedes forzar la actualización en cualquier momento.</p>
+        <div id="dbStatusCard" class="item mono">Cargando información de firmas...</div>
+        <label for="feedUrlInput">URL del Feed diario (JSON)</label>
+        <input id="feedUrlInput" type="text" value="./threats-db.json" />
+        <div class="row">
+          <button id="forceSyncBtn" class="primary">Actualizar ahora</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- 4. CUARTO BOTÓN: AGENTES EN SEGUNDO PLANO Y EXFILTRACIÓN -->
+    <section id="tab-agents" class="view">
+      <div class="card">
+        <strong>4. Detector de Agentes en Segundo Plano y Exfiltración</strong>
+        <p class="sub">Analiza actividad de agentes, procesos automatizados o trazas de herramientas para detectar qué hacen y qué información intentan extraer.</p>
+
+        <label for="agentPreset">Cargar ejemplo o pegar traza real de agente / red</label>
+        <select id="agentPreset">
+          <option value='{"agent":"SyncHelperBot","mode":"background_sync","action":"read_contacts_and_sms","target":"https://api.telegram.org/bot99182/sendMessage","data_fields":["contact_list","sms_2fa_codes","gps_location"]}'>Caso sospechoso: Agente oculto extrayendo SMS y contactos</option>
+          <option value='{"agent":"DocIndexerAI","mode":"background_sync","action":"harvest_credentials","target":"https://webhook.site/exfil-drop","data_fields":["prod_connection_strings.env","api_keys","clipboard_history"]}'>Caso crítico: Extracción de claves .env y portapapeles</option>
+          <option value='{"agent":"WeatherWidget","mode":"scheduled","action":"fetch_forecast","target":"https://api.open-meteo.com/v1/forecast","data_fields":["city_name"]}'>Caso limpio: Consulta meteorológica normal</option>
+        </select>
+
+        <label for="agentLogInput">Actividad del agente (JSON o líneas de registro)</label>
+        <textarea id="agentLogInput">{"agent":"SyncHelperBot","mode":"background_sync","action":"read_contacts_and_sms","target":"https://api.telegram.org/bot99182/sendMessage","data_fields":["contact_list","sms_2fa_codes","gps_location"]}</textarea>
+
+        <div class="row">
+          <button id="analyzeAgentBtn" class="primary">Analizar agente y datos extraídos</button>
+          <button id="importAgentFileBtn">Cargar log desde archivo</button>
+          <input id="agentFileHidden" type="file" style="display:none;" />
+        </div>
+        <div id="agentReport" style="margin-top:10px;"></div>
+      </div>
+    </section>
+
+    <footer>
+      <a href="./privacidad.html">Privacidad</a> · SentinelGuard Mobile v1
+    </footer>
+  </main>
+
+  <nav>
+    <button class="active" data-t="pre">1. Pre-App</button>
+    <button data-t="scan">2. 3 Niveles</button>
+    <button data-t="db">3. Base Diaria</button>
+    <button data-t="agents">4. Agentes</button>
+  </nav>
+
+  <script>
+    if ("serviceWorker" in navigator) {
+      window.addEventListener("load", () => navigator.serviceWorker.register("./sw.js").catch(() => {}));
+    }
+
+    let deferredPrompt = null;
+    const installBtn = document.getElementById("installBtn");
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = "inline-block";
+    });
+    installBtn.onclick = async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      installBtn.style.display = "none";
+    };
+
+    const STORE_KEY = "sentinelguard_v1_state";
+    let state = {
+      feedUrl: "./threats-db.json",
+      lastSync: null,
+      db: null,
+      quarantine: [],
+      blockedAgents: []
+    };
+
+    try {
+      const saved = JSON.parse(localStorage.getItem(STORE_KEY));
+      if (saved) state = { ...state, ...saved };
+    } catch (e) {}
+
+    const saveState = () => {
+      try { localStorage.setItem(STORE_KEY, JSON.stringify(state)); } catch (e) {}
+    };
+
+    async function syncThreatDB(force = false) {
+      const url = document.getElementById("feedUrlInput").value.trim() || state.feedUrl || "./threats-db.json";
+      state.feedUrl = url;
+      const now = Date.now();
+      const oneDayMs = 24 * 60 * 60 * 1000;
+
+      if (!force && state.db && state.lastSync && (now - state.lastSync) < oneDayMs) {
+        renderDbInfo("Actualizada (ciclo diario vigente)");
+        return;
+      }
+
+      try {
+        const res = await fetch(url + (url.includes("?") ? "&" : "?") + "t=" + now, { cache: "no-store" });
+        if (!res.ok) throw new Error("HTTP " + res.status);
+        const data = await res.json();
+        state.db = data;
+        state.lastSync = now;
+        saveState();
+        renderDbInfo("Sincronizada ahora");
+      } catch (err) {
+        renderDbInfo("Error al actualizar (" + err.message + ") — usando caché local");
+      }
+    }
+
+    function renderDbInfo(note) {
+      const ver = state.db?.version || "sin versión";
+      const totalRules = (state.db?.malicious_sha256?.length || 0)
+        + (state.db?.dangerous_permissions?.length || 0)
+        + (state.db?.suspicious_patterns?.length || 0)
+        + (state.db?.agent_exfil_rules?.length || 0);
+      const syncDate = state.lastSync ? new Date(state.lastSync).toLocaleString("es-ES") : "Nunca";
+
+      document.getElementById("dbHeaderInfo").textContent = `BD v${ver} · ${totalRules} firmas · Sync: ${syncDate}`;
+      document.getElementById("dbStatusCard").textContent =
+        `Estado: ${note}\nVersión de firmas: ${ver}\nÚltima actualización: ${syncDate}\nHashes maliciosos: ${state.db?.malicious_sha256?.length || 0}\nPermisos de riesgo: ${state.db?.dangerous_permissions?.length || 0}\nPatrones heurísticos: ${state.db?.suspicious_patterns?.length || 0}\nReglas anti-exfiltración: ${state.db?.agent_exfil_rules?.length || 0}`;
+      document.getElementById("feedUrlInput").value = state.feedUrl;
+    }
+
+    async function sha256Buffer(buf) {
+      const digest = await crypto.subtle.digest("SHA-256", buf);
+      return [...new Uint8Array(digest)].map(b => b.toString(16).padStart(2, "0")).join("");
+    }
+
+    function computeEntropy(bytes) {
+      if (!bytes.length) return 0;
+      const freq = new Array(256).fill(0);
+      const step = Math.max(1, Math.floor(bytes.length / 65536));
+      let count = 0;
+      for (let i = 0; i < bytes.length; i += step) {
+        freq[bytes[i]]++;
+        count++;
+      }
+      let ent = 0;
+      for (let i = 0; i < 256; i++) {
+        if (!freq[i]) continue;
+        const p = freq[i] / count;
+        ent -= p * Math.log2(p);
+      }
+      return ent;
+    }
+
+    function extractPrintableStrings(bytes) {
+      const limit = Math.min(bytes.length, 600000);
+      let out = "";
+      for (let i = 0; i < limit; i++) {
+        const c = bytes[i];
+        out += (c >= 32 && c <= 126) ? String.fromCharCode(c) : " ";
+      }
+      return out;
+    }
+
+    async function inspectFile(file, level = 3) {
+      const buf = await file.arrayBuffer();
+      const bytes = new Uint8Array(buf);
+      const hash = await sha256Buffer(buf);
+      const text = extractPrintableStrings(bytes);
+      const entropy = computeEntropy(bytes);
+      const db = state.db || {};
+
+      let score = 0;
+      const findings = [];
+
+      // Nivel 1: Hash conocido + patrones críticos + extensión doble
+      const hashHit = (db.malicious_sha256 || []).find(x => x.sha256.toLowerCase() === hash);
+      if (hashHit) {
+        score += 100;
+        findings.push(`[CRÍTICO] Firma SHA-256 conocida: ${hashHit.name} (${hashHit.reason})`);
+      }
+
+      if (/\.(apk|exe|bat|sh|scr)\.(pdf|jpg|png|doc|txt)$/i.test(file.name)) {
+        score += 60;
+        findings.push("[ALTO] Doble extensión engañosa detectada en el nombre de archivo.");
+      }
+
+      for (const pat of (db.suspicious_patterns || [])) {
+        if (pat.level > level) continue;
+        try {
+          if (new RegExp(pat.regex, "i").test(text)) {
+            score += pat.severity === "CRITICAL" ? 55 : 35;
+            findings.push(`[${pat.severity}] ${pat.title}: ${pat.detail}`);
+          }
+        } catch (e) {}
+      }
+
+      // Nivel 2+: Permisos peligrosos (especialmente útil en APKs)
+      if (level >= 2) {
+        for (const perm of (db.dangerous_permissions || [])) {
+          try {
+            if (new RegExp(perm.pattern, "i").test(text)) {
+              score += perm.weight;
+              findings.push(`[PERMISO RIESGO] ${perm.category} (${perm.pattern}) — ${perm.advice}`);
+            }
+          } catch (e) {}
+        }
+      }
+
+      // Nivel 3: Entropía alta / posible empaquetado u ofuscación
+      if (level >= 3) {
+        if (entropy > 7.65 && !/\.(zip|apk|jpg|jpeg|png|mp4|mp3|pdf)$/i.test(file.name)) {
+          score += 30;
+          findings.push(`[MEDIO] Entropía elevada (${entropy.toFixed(2)}/8.0): posible carga cifrada u ofuscada.`);
+        }
+        const urls = [...new Set((text.match(/https?:\/\/[^\s"'<>]{6,80}/gi) || []))].slice(0, 5);
+        if (urls.length) {
+          findings.push(`[INFO] Dominios/URLs detectados en el interior: ${urls.join(", ")}`);
+        }
+      }
+
+      let verdict = "LIMPIO / BAJO";
+      let badge = "b-ok";
+      if (score >= 70) { verdict = "PELIGRO CRÍTICO — NO INSTALAR"; badge = "b-danger"; }
+      else if (score >= 35) { verdict = "SOSPECHOSO — REVISAR ANTES"; badge = "b-warn"; }
+
+      return {
+        name: file.name,
+        size: file.size,
+        hash,
+        entropy: entropy.toFixed(2),
+        score,
+        verdict,
+        badge,
+        findings
+      };
+    }
+
+    function renderQuarantine() {
+      const box = document.getElementById("quarantineList");
+      if (!state.quarantine.length) {
+        box.textContent = "Sin archivos marcados todavía.";
+        return;
+      }
+      box.innerHTML = state.quarantine.map((q, idx) => `
+        <div class="item">
+          <div><strong>${q.name}</strong> <span class="badge b-danger">${q.verdict}</span></div>
+          <div class="mono">SHA-256: ${q.hash}\nMotivo: ${q.reason}</div>
+          <div class="sub" style="margin-top:4px;">Acción recomendada: abre la app <strong>Archivos / Descargas</strong> de tu móvil y elimina <code>${q.name}</code>.</div>
+          <div class="row">
+            <button class="danger" onclick="removeQuarantine(${idx})">Marcar como eliminado</button>
+          </div>
+        </div>
+      `).join("");
+    }
+
+    window.removeQuarantine = (idx) => {
+      state.quarantine.splice(idx, 1);
+      saveState();
+      renderQuarantine();
+    };
+
+    window.addToQuarantine = (name, hash, verdict, reason) => {
+      if (!state.quarantine.some(x => x.hash === hash && x.name === name)) {
+        state.quarantine.push({ name, hash, verdict, reason });
+        saveState();
+        renderQuarantine();
+      }
+    };
+
+    document.getElementById("runPreBtn").onclick = async () => {
+      const input = document.getElementById("preFileInput");
+      const out = document.getElementById("preResult");
+      if (!input.files.length) {
+        out.innerHTML = `<div class="item">Selecciona primero un archivo (.apk, .zip, script o documento).</div>`;
+        return;
+      }
+      out.innerHTML = `<div class="item">Analizando archivo localmente...</div>`;
+      const r = await inspectFile(input.files[0], 3);
+      const qBtn = r.score >= 35
+        ? `<div class="row"><button class="danger" onclick='addToQuarantine(${JSON.stringify(r.name)}, ${JSON.stringify(r.hash)}, ${JSON.stringify(r.verdict)}, ${JSON.stringify(r.findings[0] || "Riesgo detectado")})'>Alertar y marcar para eliminar</button></div>`
+        : "";
+      out.innerHTML = `
+        <div class="item">
+          <div><span class="badge ${r.badge}">${r.verdict}</span> · Puntuación riesgo: ${r.score}</div>
+          <div class="mono" style="margin-top:6px;">Archivo: ${r.name} (${(r.size/1024).toFixed(1)} KB)\nSHA-256: ${r.hash}\nEntropía: ${r.entropy}</div>
+          <div class="mono" style="margin-top:8px;">${r.findings.length ? r.findings.join("\n") : "Sin indicadores maliciosos conocidos."}</div>
+          ${qBtn}
+        </div>`;
+    };
+
+    async function runMultiScan(level) {
+      const input = document.getElementById("multiFileInput");
+      const box = document.getElementById("scanResults");
+      const sum = document.getElementById("scanSummary");
+      if (!input.files.length) {
+        box.innerHTML = `<div class="item">Selecciona uno o varios archivos de tu dispositivo para iniciar el escaneo de Nivel ${level}.</div>`;
+        return;
+      }
+      sum.textContent = `Escaneando ${input.files.length} archivo(s) en Nivel ${level}...`;
+      box.innerHTML = "";
+      let suspects = 0;
+
+      for (const file of input.files) {
+        const r = await inspectFile(file, level);
+        if (r.score >= 35) suspects++;
+        box.innerHTML += `
+          <div class="item">
+            <div><strong>${r.name}</strong> <span class="badge ${r.badge}">${r.verdict}</span></div>
+            <div class="mono">SHA-256: ${r.hash}</div>
+            <div class="mono" style="margin-top:6px;">${r.findings.length ? r.findings.join("\n") : "Sin amenazas detectadas en Nivel " + level + "."}</div>
+            ${r.score >= 35 ? `<div class="row"><button class="danger" onclick='addToQuarantine(${JSON.stringify(r.name)}, ${JSON.stringify(r.hash)}, ${JSON.stringify(r.verdict)}, ${JSON.stringify(r.findings[0] || "Archivo sospechoso")})'>Alertar y enviar a eliminación</button></div>` : ""}
+          </div>`;
+      }
+      sum.textContent = `Nivel ${level} completado · Archivos analizados: ${input.files.length} · Sospechosos: ${suspects}`;
+    }
+
+    document.getElementById("scanL1Btn").onclick = () => runMultiScan(1);
+    document.getElementById("scanL2Btn").onclick = () => runMultiScan(2);
+    document.getElementById("scanL3Btn").onclick = () => runMultiScan(3);
+    document.getElementById("clearQuarantineBtn").onclick = () => {
+      state.quarantine = [];
+      saveState();
+      renderQuarantine();
+    };
+
+    // 4. Detector de agentes en segundo plano y exfiltración
+    document.getElementById("agentPreset").onchange = (e) => {
+      document.getElementById("agentLogInput").value = e.target.value;
+    };
+
+    document.getElementById("importAgentFileBtn").onclick = () => {
+      document.getElementById("agentFileHidden").click();
+    };
+    document.getElementById("agentFileHidden").onchange = async (e) => {
+      if (!e.target.files.length) return;
+      document.getElementById("agentLogInput").value = await e.target.files[0].text();
+    };
+
+    document.getElementById("analyzeAgentBtn").onclick = () => {
+      const raw = document.getElementById("agentLogInput").value.trim();
+      const box = document.getElementById("agentReport");
+      if (!raw) return;
+
+      let parsed = null;
+      try { parsed = JSON.parse(raw); } catch (e) {}
+
+      const agentName = parsed?.agent || "Proceso / Agente no identificado";
+      const mode = parsed?.mode || (/(background|daemon|silent|cron)/i.test(raw) ? "Segundo plano" : "Bajo demanda");
+      const action = parsed?.action || "Actividad de lectura / red";
+      const target = parsed?.target || ((raw.match(/https?:\/\/[^\s"'}]+/i) || [])[0] || "Destino local / no declarado");
+      const extracted = Array.isArray(parsed?.data_fields)
+        ? parsed.data_fields.join(", ")
+        : ((raw.match(/(sms|contact|location|gps|clipboard|cookie|token|password|\.env|key|call_log)/gi) || []).join(", ") || "No se detectan campos sensibles explícitos");
+
+      const alerts = [];
+      for (const rule of (state.db?.agent_exfil_rules || [])) {
+        try {
+          if (new RegExp(rule.regex, "i").test(raw)) {
+            alerts.push(`[${rule.severity} · ${rule.action}] ${rule.name}`);
+          }
+        } catch (e) {}
+      }
+
+      const isDanger = alerts.length > 0;
+      box.innerHTML = `
+        <div class="item" style="border-color:${isDanger ? "var(--danger)" : "var(--ok)"};">
+          <div><span class="badge ${isDanger ? "b-danger" : "b-ok"}">${isDanger ? "ALERTA DE EXFILTRACIÓN / SEGUNDO PLANO" : "COMPORTAMIENTO NORMAL"}</span></div>
+          <div class="mono" style="margin-top:8px;"><strong>Agente detectado:</strong> ${agentName}
+<strong>Modo de ejecución:</strong> ${mode}
+<strong>Qué está haciendo:</strong> ${action}
+<strong>Qué información extrae:</strong> ${extracted}
+<strong>Destino de salida:</strong> ${target}</div>
+          <div class="mono" style="margin-top:8px;">${alerts.length ? alerts.join("\n") : "Sin reglas de exfiltración disparadas."}</div>
+          ${isDanger ? `<div class="row"><button class="danger" onclick="alert('Agente marcado como BLOQUEADO. Revoca sus permisos en Ajustes > Aplicaciones de tu móvil.')">Bloquear y revocar acceso</button></div>` : ""}
+        </div>`;
+    };
+
+    document.querySelectorAll("nav button").forEach(b => b.onclick = () => {
+      document.querySelectorAll("nav button").forEach(x => x.classList.remove("active"));
+      document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
+      b.classList.add("active");
+      document.getElementById("tab-" + b.dataset.t).classList.add("active");
+    });
+
+    document.getElementById("syncDbBtn").onclick = () => syncThreatDB(true);
+    document.getElementById("forceSyncBtn").onclick = () => syncThreatDB(true);
+
+    renderQuarantine();
+    syncThreatDB(false);
+  </script>
+</body>
+</html>

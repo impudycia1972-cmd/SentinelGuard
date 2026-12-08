@@ -1,0 +1,22 @@
+{
+  "id": "/sentinelguard-mobile",
+  "name": "SentinelGuard Mobile — Escáner y Control de Agentes",
+  "short_name": "SentinelGuard",
+  "description": "Análisis pre-instalación de apps, escáner en 3 niveles de seguridad, base de amenazas diaria y detección de agentes en segundo plano.",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#060b14",
+  "theme_color": "#09111e",
+  "lang": "es",
+  "categories": ["security", "utilities"],
+  "icons": [
+    {
+      "src": "./icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}
